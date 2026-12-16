@@ -4,7 +4,6 @@
 # Installs tools, symlinks configs, and gets a fresh Mac ready.
 
 set -e
-trap 'echo -e "\n${RED}[ERROR]${NC} Script interrupted."; exit 1' INT TERM
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -23,20 +22,8 @@ if [[ "${1:-}" == "--link" ]]; then
     LINK_ONLY=true
 fi
 
-# ── Sanity checks ──────────────────────────────────────────────────
-
 if [[ "$OSTYPE" != darwin* ]]; then
     err "This script is for macOS only."
-    exit 1
-fi
-
-if ! $LINK_ONLY && ! xcode-select -p &>/dev/null; then
-    err "Xcode Command Line Tools are required. Install them with: xcode-select --install"
-    exit 1
-fi
-
-if [[ ! -d "$DOTFILES_DIR/home" ]] || [[ ! -d "$DOTFILES_DIR/config" ]]; then
-    err "Run this from the dotfiles repo root."
     exit 1
 fi
 
@@ -45,7 +32,8 @@ fi
 backup_and_link() {
     local src="$1" dest="$2"
     if [[ -e "$dest" ]] && [[ ! -L "$dest" ]]; then
-        local bak="${dest}.backup.$(date +%Y%m%d_%H%M%S)"
+        local bak
+        bak="${dest}.backup.$(date +%Y%m%d_%H%M%S)"
         warn "Backing up $dest -> $bak"
         mv "$dest" "$bak"
     elif [[ -L "$dest" ]]; then
@@ -92,6 +80,7 @@ FORMULAE=(
 
 CASKS=(
     font-hack-nerd-font
+    font-ibm-plex-mono
     kitty
 )
 
@@ -129,28 +118,13 @@ else
     ok "herdr installed"
 fi
 
-# ── 3. Fonts ──────────────────────────────────────────────────────
-
-FONT_DIR="$HOME/Library/Fonts"
-info "Installing fonts..."
-
-if ls "$FONT_DIR"/IBMPlexMono-*.ttf &>/dev/null; then
-    ok "IBM Plex Mono already installed"
-else
-    info "Installing IBM Plex Mono..."
-    TMPDIR_FONT="$(mktemp -d)"
-    curl -sL "https://github.com/IBM/plex/releases/download/%40ibm%2Fplex-mono%401.1.0/ibm-plex-mono.zip" -o "$TMPDIR_FONT/ibm-plex-mono.zip"
-    unzip -qo "$TMPDIR_FONT/ibm-plex-mono.zip" -d "$TMPDIR_FONT/ibm-plex-mono"
-    find "$TMPDIR_FONT/ibm-plex-mono" -name "*.ttf" -exec cp {} "$FONT_DIR/" \;
-    rm -rf "$TMPDIR_FONT"
-    ok "IBM Plex Mono installed"
-fi
-
-# ── 4. Oh My Zsh + plugins + themes ──────────────────────────────
+# ── 3. Oh My Zsh + plugins + themes ──────────────────────────────
 
 info "Setting up Oh My Zsh..."
 if [[ ! -d "$HOME/.oh-my-zsh" ]]; then
-    sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
+    # The installer writes a template .zshrc into $ZDOTDIR when none exists (KEEP_ZSHRC
+    # only protects an existing one). Point it at a throwaway dir; ours is linked below.
+    ZSH="$HOME/.oh-my-zsh" ZDOTDIR="$(mktemp -d)" sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
     ok "Oh My Zsh installed"
 else
     ok "Oh My Zsh already installed"
@@ -158,119 +132,82 @@ fi
 
 OMZ_CUSTOM="$HOME/.oh-my-zsh/custom"
 
-# Plugins
 # Pinned versions — update these when you want to upgrade
-AUTOSUGGESTIONS_TAG="v0.7.1"
-SYNTAX_HIGHLIGHTING_TAG="0.8.0"
-P10K_TAG="v1.20.0"
-
-install_zsh_plugin() {
-    local name="$1" url="$2" tag="$3"
-    if [[ ! -d "$OMZ_CUSTOM/plugins/$name" ]]; then
+clone_pinned() {
+    local name="$1" url="$2" tag="$3" dest="$4"
+    if [[ ! -d "$dest" ]]; then
         info "Installing $name@$tag..."
-        git clone --quiet --branch "$tag" --depth=1 "$url" "$OMZ_CUSTOM/plugins/$name"
+        git clone --quiet --branch "$tag" --depth=1 "$url" "$dest"
         ok "$name@$tag installed"
     else
         ok "$name already installed"
     fi
 }
 
-install_zsh_plugin zsh-autosuggestions \
-    https://github.com/zsh-users/zsh-autosuggestions "$AUTOSUGGESTIONS_TAG"
-install_zsh_plugin zsh-syntax-highlighting \
-    https://github.com/zsh-users/zsh-syntax-highlighting "$SYNTAX_HIGHLIGHTING_TAG"
+clone_pinned zsh-autosuggestions https://github.com/zsh-users/zsh-autosuggestions \
+    v0.7.1 "$OMZ_CUSTOM/plugins/zsh-autosuggestions"
+clone_pinned zsh-syntax-highlighting https://github.com/zsh-users/zsh-syntax-highlighting \
+    0.8.0 "$OMZ_CUSTOM/plugins/zsh-syntax-highlighting"
+clone_pinned powerlevel10k https://github.com/romkatv/powerlevel10k.git \
+    v1.20.0 "$OMZ_CUSTOM/themes/powerlevel10k"
 
-# Themes
-if [[ ! -d "$OMZ_CUSTOM/themes/powerlevel10k" ]]; then
-    info "Installing Powerlevel10k@$P10K_TAG..."
-    git clone --quiet --branch "$P10K_TAG" --depth=1 \
-        https://github.com/romkatv/powerlevel10k.git "$OMZ_CUSTOM/themes/powerlevel10k"
-    ok "Powerlevel10k@$P10K_TAG installed"
-else
-    ok "Powerlevel10k already installed"
-fi
+fi # end LINK_ONLY guard for sections 1-3
 
-fi # end LINK_ONLY guard for sections 1-4
-
-# ── 5. Symlink home dotfiles ─────────────────────────────────────
+# ── 4. Symlink home dotfiles ─────────────────────────────────────
 
 info "Linking home dotfiles..."
-
-HOME_FILES=(.zshrc .zprofile .p10k.zsh .vimrc)
-for file in "${HOME_FILES[@]}"; do
-    if [[ -f "$DOTFILES_DIR/home/$file" ]]; then
-        backup_and_link "$DOTFILES_DIR/home/$file" "$HOME/$file"
-    else
-        warn "$file not found in dotfiles/home/"
-    fi
+for file in .zshrc .zprofile .p10k.zsh .vimrc; do
+    backup_and_link "$DOTFILES_DIR/home/$file" "$HOME/$file"
 done
 
 if ! $LINK_ONLY; then
-# ── 6. Git config from template ──────────────────────────────────
+# ── 5. Git config from template ──────────────────────────────────
 
 info "Setting up .gitconfig..."
-if [[ -f "$DOTFILES_DIR/home/.gitconfig.template" ]]; then
-    existing_name="$(git config --global user.name 2>/dev/null || echo '')"
-    existing_email="$(git config --global user.email 2>/dev/null || echo '')"
+existing_name="$(git config --global user.name 2>/dev/null || echo '')"
+existing_email="$(git config --global user.email 2>/dev/null || echo '')"
 
-    read -rp "Git user name [$existing_name]: " git_name
-    git_name="${git_name:-$existing_name}"
+read -rp "Git user name [$existing_name]: " git_name
+git_name="${git_name:-$existing_name}"
 
-    read -rp "Git email [$existing_email]: " git_email
-    git_email="${git_email:-$existing_email}"
+read -rp "Git email [$existing_email]: " git_email
+git_email="${git_email:-$existing_email}"
 
-    if [[ -f "$HOME/.gitconfig" ]] && [[ ! -L "$HOME/.gitconfig" ]]; then
-        mv "$HOME/.gitconfig" "$HOME/.gitconfig.backup.$(date +%Y%m%d_%H%M%S)"
-    fi
-
-    sed "s/{{USER_NAME}}/$git_name/g; s/{{USER_EMAIL}}/$git_email/g" \
-        "$DOTFILES_DIR/home/.gitconfig.template" > "$HOME/.gitconfig"
-    ok ".gitconfig generated"
+if [[ -f "$HOME/.gitconfig" ]] && [[ ! -L "$HOME/.gitconfig" ]]; then
+    mv "$HOME/.gitconfig" "$HOME/.gitconfig.backup.$(date +%Y%m%d_%H%M%S)"
 fi
-fi # end LINK_ONLY guard for section 6
 
-# ── 7. Symlink config directories ────────────────────────────────
+sed "s/{{USER_NAME}}/$git_name/g; s/{{USER_EMAIL}}/$git_email/g" \
+    "$DOTFILES_DIR/home/.gitconfig.template" > "$HOME/.gitconfig"
+ok ".gitconfig generated"
+fi # end LINK_ONLY guard for section 5
+
+# ── 6. Symlink config directories ────────────────────────────────
 
 info "Linking config directories..."
 mkdir -p "$HOME/.config"
-
-CONFIG_DIRS=(kitty git)
-for dir in "${CONFIG_DIRS[@]}"; do
-    if [[ -d "$DOTFILES_DIR/config/$dir" ]]; then
-        backup_and_link "$DOTFILES_DIR/config/$dir" "$HOME/.config/$dir"
-    else
-        warn "config/$dir not found in dotfiles"
-    fi
+for dir in kitty git; do
+    backup_and_link "$DOTFILES_DIR/config/$dir" "$HOME/.config/$dir"
 done
 
 # Claude Code global instructions: link the file only, not ~/.claude
 # (that directory holds sessions, credentials and caches)
 mkdir -p "$HOME/.claude"
-if [[ -f "$DOTFILES_DIR/claude/CLAUDE.md" ]]; then
-    backup_and_link "$DOTFILES_DIR/claude/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
-fi
+backup_and_link "$DOTFILES_DIR/claude/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
 
 # gh config — copy file only, not the directory (hosts.yml contains auth tokens)
 mkdir -p "$HOME/.config/gh"
-if [[ -f "$DOTFILES_DIR/config/gh/config.yml" ]]; then
-    cp "$DOTFILES_DIR/config/gh/config.yml" "$HOME/.config/gh/config.yml"
-    ok "Copied gh config.yml"
-fi
+cp "$DOTFILES_DIR/config/gh/config.yml" "$HOME/.config/gh/config.yml"
+ok "Copied gh config.yml"
 
-# ── 8. Install wt command ────────────────────────────────────────
+# ── 7. Install wt command ────────────────────────────────────────
 
 info "Installing wt command..."
 mkdir -p "$HOME/.local/bin"
 backup_and_link "$DOTFILES_DIR/bin/wt" "$HOME/.local/bin/wt"
-chmod +x "$DOTFILES_DIR/bin/wt"
-
-# Ensure ~/.local/bin is on PATH
-if ! echo "$PATH" | grep -q "$HOME/.local/bin"; then
-    warn "~/.local/bin is not on PATH. It will be after shell restart (set in .zprofile)."
-fi
 
 if ! $LINK_ONLY; then
-# ── 9. Python via pyenv ──────────────────────────────────────────
+# ── 8. Python via pyenv ──────────────────────────────────────────
 
 info "Setting up pyenv global Python..."
 eval "$(pyenv init -)"
@@ -285,13 +222,7 @@ fi
 pyenv global "$PYTHON_VERSION"
 ok "pyenv global set to $PYTHON_VERSION"
 
-# ── 10. Git LFS ──────────────────────────────────────────────────
-
-info "Setting up Git LFS..."
-git lfs install
-ok "Git LFS initialized"
-
-# ── 11. Google Cloud SDK (optional) ──────────────────────────────
+# ── 9. Google Cloud SDK (optional) ───────────────────────────────
 
 if [[ ! -d "$HOME/google-cloud-sdk" ]]; then
     echo ""
@@ -305,32 +236,13 @@ if [[ ! -d "$HOME/google-cloud-sdk" ]]; then
 else
     ok "Google Cloud SDK already installed"
 fi
-fi # end LINK_ONLY guard for sections 9-11
+fi # end LINK_ONLY guard for sections 8-9
 
 # ── Done ──────────────────────────────────────────────────────────
 
 echo ""
 if $LINK_ONLY; then
-    source "$HOME/.zshrc"
-    echo -e "${GREEN}Symlinks updated and shell reloaded!${NC}"
+    echo -e "${GREEN}Symlinks updated.${NC} Run 'exec zsh' to reload your shell."
 else
-    echo -e "${GREEN}Setup complete!${NC}"
+    echo -e "${GREEN}Setup complete!${NC} Restart your terminal (or run 'exec zsh -l')."
 fi
-echo ""
-if ! $LINK_ONLY; then
-echo "Installed:"
-echo "  - Homebrew packages: ${FORMULAE[*]}"
-echo "  - Casks: ${CASKS[*]}"
-echo "  - herdr (via herdr.dev installer — upgrade with: herdr update)"
-echo "  - Fonts: IBM Plex Mono, Hack Nerd Font"
-echo "  - Oh My Zsh + Powerlevel10k"
-echo "  - Plugins: zsh-autosuggestions, zsh-syntax-highlighting"
-echo "  - Dotfiles symlinked"
-echo "  - wt worktree command"
-echo ""
-echo "Next steps:"
-echo "  1. Restart your terminal (or: source ~/.zshrc)"
-echo "  2. Kitty is installed — launch it and your config will load"
-echo "  3. Install a window manager of your choice"
-fi
-echo ""
