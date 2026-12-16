@@ -65,14 +65,11 @@ FORMULAE=(
     eza
     gh
     git-lfs
-    node
     openssl
-    oven-sh/bun/bun
     pyenv
     readline
     sqlite3
     tmux
-    tree
     uv
     xz
     zlib
@@ -103,20 +100,6 @@ for cask in "${CASKS[@]}"; do
         brew install --cask "$cask" || warn "$cask already exists, skipping"
     fi
 done
-
-# ── 2b. herdr ─────────────────────────────────────────────────────
-# Deliberately not a brew formula: the official installer keeps `herdr
-# update` and its live handoff working, so upgrading doesn't kill open
-# agent sessions. Homebrew builds also lag the upstream releases.
-
-info "Checking herdr..."
-if command -v herdr &>/dev/null; then
-    ok "herdr $(herdr --version | awk '{print $2}') already installed (upgrade with: herdr update)"
-else
-    info "Installing herdr..."
-    curl -fsSL https://herdr.dev/install.sh | sh
-    ok "herdr installed"
-fi
 
 # ── 3. Oh My Zsh + plugins + themes ──────────────────────────────
 
