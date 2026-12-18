@@ -186,9 +186,16 @@ fi # end LINK_ONLY guard for section 5
 
 info "Linking config directories..."
 mkdir -p "$HOME/.config"
-for dir in kitty git; do
+for dir in kitty git rex; do
     backup_and_link "$DOTFILES_DIR/config/$dir" "$HOME/.config/$dir"
 done
+
+# Rex app settings (theme, font, tabs) live in macOS preferences, not ~/.config/rex
+if pgrep -xq Rex; then
+    warn "Rex is running: quit it, then run config/rex/settings.sh apply"
+else
+    "$DOTFILES_DIR/config/rex/settings.sh" apply
+fi
 
 # Claude Code global instructions: link the file only, not ~/.claude
 # (that directory holds sessions, credentials and caches)

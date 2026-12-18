@@ -1,0 +1,4 @@
+# Installed per machine by `leaf rex install`
+plugins/
+# leaf whiteboard scratch files
+*.excalidraw

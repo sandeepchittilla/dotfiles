@@ -25,7 +25,7 @@ After pulling changes to config files, re-link without re-running the full setup
 ./setup.sh --link
 ```
 
-This only refreshes symlinks for home dotfiles, config directories, `CLAUDE.md`, `gh` config, and the `wt` command. Skips Homebrew, fonts, Oh My Zsh, pyenv, git config prompts, and everything else.
+This only refreshes symlinks for home dotfiles, config directories, `CLAUDE.md`, `gh` config, and the `wt` command, and applies the saved Rex settings. Skips Homebrew, fonts, Oh My Zsh, pyenv, git config prompts, and everything else.
 
 ## What the Script Does
 
@@ -37,11 +37,12 @@ This only refreshes symlinks for home dotfiles, config directories, `CLAUDE.md`,
 6. Installs **Oh My Zsh** with Powerlevel10k, zsh-autosuggestions, and zsh-syntax-highlighting (pinned versions)
 7. Symlinks home dotfiles (`.zshrc`, `.zprofile`, `.p10k.zsh`, `.vimrc`)
 8. Generates `.gitconfig` from template (prompts for name and email)
-9. Symlinks config directories (`kitty`, `git`), the global `~/.claude/CLAUDE.md`, and copies `gh` config
-10. Installs `wt` worktree helper to `~/.local/bin`
-11. Installs **Python 3.13.3** via pyenv
-12. Sets up **Git LFS**
-13. Optionally installs **Google Cloud SDK**
+9. Symlinks config directories (`kitty`, `git`, `rex`), the global `~/.claude/CLAUDE.md`, and copies `gh` config
+10. Applies the saved Rex app settings (theme, font, tabs, sidebar) if Rex is not running
+11. Installs `wt` worktree helper to `~/.local/bin`
+12. Installs **Python 3.13.3** via pyenv
+13. Sets up **Git LFS**
+14. Optionally installs **Google Cloud SDK**
 
 Existing files are backed up with timestamps (e.g. `~/.zshrc.backup.20240101_120000`) before being replaced.
 
@@ -56,7 +57,8 @@ dotfiles/
 ├── config/
 │   ├── gh/                   # GitHub CLI config (copied, not symlinked)
 │   ├── git/                  # Git global ignore
-│   └── kitty/                # Kitty terminal theme and config
+│   ├── kitty/                # Kitty terminal theme and config
+│   └── rex/                  # Rex key bindings, custom themes and app settings
 ├── home/
 │   ├── .gitconfig.template   # Git config with placeholder name/email
 │   ├── .p10k.zsh             # Powerlevel10k prompt config
@@ -72,3 +74,16 @@ dotfiles/
 - Run `p10k configure` to reconfigure the prompt
 - Set Kitty (or your terminal) font to **Hack Nerd Font** for proper icons
 - The `wt` command is available after restart -- run `wt --help` for usage
+
+## Rex
+
+`config/rex` is linked to `~/.config/rex`, so key bindings in `init.lua` and custom themes sync with `git pull`.
+
+The theme, font, tab and sidebar choices are kept by the Rex app in macOS preferences instead. To carry them between machines:
+
+```bash
+config/rex/settings.sh save    # on the Mac you changed them on, then commit settings.plist
+config/rex/settings.sh apply   # on the other Mac, with Rex quit
+```
+
+The leaf plugin is not synced. Run `leaf rex install` on each machine.
