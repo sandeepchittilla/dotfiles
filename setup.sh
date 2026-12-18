@@ -173,6 +173,20 @@ for dir in kitty git rex; do
     backup_and_link "$DOTFILES_DIR/config/$dir" "$HOME/.config/$dir"
 done
 
+# leaf: init.lua loads its Rex plugin, so Rex's config errors without it.
+# The official installer pulls from github.com/DeepanshuMishraa/leaf releases
+# and checks the download against the release's SHA256SUMS before installing.
+# Installed to ~/.local/bin because that's the path init.lua points at.
+LEAF="$HOME/.local/bin/leaf"
+if [[ ! -x "$LEAF" ]]; then
+    info "Installing leaf..."
+    curl --proto '=https' --tlsv1.2 -fsSL https://leaf.dipxsy.app | LEAF_INSTALL_DIR="$HOME/.local/bin" sh
+fi
+if [[ ! -d "$DOTFILES_DIR/config/rex/plugins/leaf" ]]; then
+    "$LEAF" rex install
+fi
+ok "leaf $("$LEAF" version | awk '{print $2}') installed"
+
 # Rex app settings (theme, font, tabs) live in macOS preferences, not ~/.config/rex
 if pgrep -xq Rex; then
     warn "Rex is running: quit it, then run config/rex/settings.sh apply"

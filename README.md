@@ -36,7 +36,7 @@ This only refreshes symlinks for home dotfiles, config directories, `CLAUDE.md`,
 5. Symlinks home dotfiles (`.zshrc`, `.zprofile`, `.p10k.zsh`, `.vimrc`)
 6. Generates `.gitconfig` from template (prompts for name and email; also configures Git LFS)
 7. Symlinks config directories (`kitty`, `git`, `rex`), the global `~/.claude/CLAUDE.md`, and copies `gh` config
-8. Applies the saved Rex app settings (theme, font, tabs, sidebar) if Rex is not running
+8. Installs **leaf** (official installer, SHA-256 checked) and its Rex plugin if missing, then applies the saved Rex app settings (theme, font, tabs, sidebar) if Rex is not running
 9. Installs `wt` worktree helper to `~/.local/bin`
 10. Installs **Python 3.13.3** via pyenv
 11. Optionally installs **Google Cloud SDK**
@@ -83,4 +83,4 @@ config/rex/settings.sh save    # on the Mac you changed them on, then commit set
 config/rex/settings.sh apply   # on the other Mac, with Rex quit
 ```
 
-The leaf plugin is not synced. Run `leaf rex install` on each machine.
+The leaf plugin itself is not synced (`plugins/` is gitignored). `setup.sh` installs leaf to `~/.local/bin` and runs `leaf rex install` when the plugin is missing. Different leaf versions rewrite the leaf block in `init.lua`, so expect small diffs there after upgrading leaf on one machine.

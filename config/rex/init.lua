@@ -25,7 +25,7 @@ rex.bind("shift+enter", "pane.send_key", { key = "alt+enter" })
 
 -- >>> leaf >>>
 -- Managed by `leaf rex install`; `leaf rex uninstall` removes it.
--- plugin: f8a143427900199d
+-- plugin: f20f6874e5632524
 dofile("/Users/sandeep/.config/rex/plugins/leaf/init.lua").setup({ bin = { "/Users/sandeep/.local/bin/leaf" } })
--- open: idle
+-- open: idle classic extensions:fd19da63781f056d
 -- <<< leaf <<<
